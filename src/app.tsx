@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { Box, Text, useInput } from "ink";
-import { getProjects } from "./db";
-
-type Page = "home" | "creations" | "reflections" | "contact";
+import {
+  getPageBlocks,
+  getPages,
+  getProjects,
+  getSettings,
+  Page
+} from "./db";
 
 function makeDonut(A: number, B: number) {
   const width = 44;
@@ -49,24 +53,20 @@ function makeDonut(A: number, B: number) {
   return result;
 }
 
-function Header() {
-  return (
-    <Box flexDirection="column">
-      <Text bold color="cyan">
-        RUBEN
-      </Text>
-      <Text color="gray">DevOps / Linux / Backend</Text>
-    </Box>
-  );
-}
-
 export default function App() {
-  const [page, setPage] = useState<Page>("home");
+  const settings = getSettings();
+  const pages = getPages(false);
+  const projects = getProjects();
+
   const [selected, setSelected] = useState(0);
+  const [currentPageId, setCurrentPageId] = useState<number>(
+    pages[0]?.id || 0
+  );
   const [angle, setAngle] = useState({ A: 0, B: 0 });
 
-  const items: Page[] = ["creations", "reflections", "contact"];
-  const projects = getProjects();
+  const speed = Number(settings.animation_speed || 50);
+  const currentPage = pages.find((page) => page.id === currentPageId) || pages[0];
+  const blocks = currentPage ? getPageBlocks(currentPage.id) : [];
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -74,126 +74,108 @@ export default function App() {
         A: prev.A + 0.07,
         B: prev.B + 0.03
       }));
-    }, 50);
+    }, Number.isFinite(speed) && speed > 0 ? speed : 50);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [speed]);
 
   useInput((input, key) => {
     if (input === "q") process.exit(0);
 
+    if (pages.length === 0) return;
+
     if (key.leftArrow) {
-      setSelected((prev) => (prev === 0 ? items.length - 1 : prev - 1));
+      setSelected((prev) => (prev === 0 ? pages.length - 1 : prev - 1));
     }
 
     if (key.rightArrow) {
-      setSelected((prev) => (prev === items.length - 1 ? 0 : prev + 1));
+      setSelected((prev) => (prev === pages.length - 1 ? 0 : prev + 1));
     }
 
     if (key.return) {
-      setPage(items[selected]);
+      setCurrentPageId(pages[selected].id);
     }
 
     if (input === "h") {
-      setPage("home");
+      setSelected(0);
+      setCurrentPageId(pages[0].id);
     }
   });
+
+  if (pages.length === 0) {
+    return (
+      <Box padding={1}>
+        <Text color="red">No visible pages. Open admin and add/enable a page.</Text>
+      </Box>
+    );
+  }
 
   return (
     <Box flexDirection="column" padding={1}>
       <Box>
         <Box width={48}>
-          <Text color="cyan">{makeDonut(angle.A, angle.B)}</Text>
+          <Text color={settings.donut_color as any}>
+            {makeDonut(angle.A, angle.B)}
+          </Text>
         </Box>
 
-        <Box flexDirection="column" marginLeft={2} width={65}>
-          <Header />
+        <Box flexDirection="column" marginLeft={2} width={70}>
+          <Box flexDirection="column">
+            <Text bold color={settings.main_color as any}>
+              {settings.name.toUpperCase()}
+            </Text>
+            <Text color="gray">{settings.title}</Text>
+            <Text color="gray">{settings.location}</Text>
+          </Box>
 
           <Box marginTop={2} flexDirection="column">
-            {page === "home" && (
+            {currentPage && (
               <>
-                <Text>
-                  <Text color="cyan">I’m Ruben</Text> — DevOps-focused, based in
-                  Yerevan.
-                </Text>
-
+                <Text color="green">{currentPage.title}</Text>
                 <Text></Text>
 
-                <Text>
-                  I don’t do things halfway. If I start something, I push it
-                  until it actually meets my standards — not “good enough”.
-                </Text>
-
-                <Text></Text>
-
-                <Text>
-                  I like experimenting, breaking things, rebuilding them better,
-                  and understanding systems from the inside.
-                </Text>
-
-                <Text></Text>
-
-                <Text>
-                  I keep working on my projects until they match what I had in
-                  my head. If it’s not there yet, I’m not done.
-                </Text>
-
-                <Text></Text>
-
-                <Text>
-                  Most of what I do is around Linux, infrastructure, automation,
-                  and backend systems.
-                </Text>
-
-                <Text></Text>
-
-                <Text>This isn’t a polished product. It’s a playground.</Text>
-
-                <Text></Text>
-
-                <Text>Explore below ↓</Text>
-              </>
-            )}
-
-            {page === "creations" && (
-              <>
-                <Text color="green">Creations</Text>
-
-                {projects.length === 0 && <Text>No projects yet.</Text>}
-
-                {projects.map((project) => (
-                  <Box key={project.id} flexDirection="column" marginBottom={1}>
-                    <Text>- {project.name}</Text>
-                    {project.link1 && <Text color="cyan">  {project.link1}</Text>}
-                    {project.link2 && <Text color="cyan">  {project.link2}</Text>}
+                {blocks.map((block) => (
+                  <Box key={block.id} marginBottom={1}>
+                    <Text>{block.content}</Text>
                   </Box>
                 ))}
 
-                <Text></Text>
-                <Text color="gray">Press h to go home</Text>
-              </>
-            )}
+                {currentPage.title.toLowerCase() === "creations" && (
+                  <>
+                    <Text></Text>
+                    {projects.length === 0 && <Text>No projects yet.</Text>}
 
-            {page === "reflections" && (
-              <>
-                <Text color="green">Reflections</Text>
-                <Text>I like building things close to the system level.</Text>
-                <Text></Text>
-                <Text>Terminals, servers, infrastructure — real stuff.</Text>
-                <Text></Text>
-                <Text>The less abstraction, the more interesting it gets.</Text>
-                <Text></Text>
-                <Text color="gray">Press h to go home</Text>
-              </>
-            )}
+                    {projects.map((project) => (
+                      <Box
+                        key={project.id}
+                        flexDirection="column"
+                        marginBottom={1}
+                      >
+                        <Text>- {project.name}</Text>
+                        {project.link1 && (
+                          <Text color={settings.main_color as any}>
+                            {"  "}
+                            {project.link1}
+                          </Text>
+                        )}
+                        {project.link2 && (
+                          <Text color={settings.main_color as any}>
+                            {"  "}
+                            {project.link2}
+                          </Text>
+                        )}
+                      </Box>
+                    ))}
+                  </>
+                )}
 
-            {page === "contact" && (
-              <>
-                <Text color="green">Contact</Text>
-                <Text>GitHub: github.com/trubent</Text>
-                <Text>Email: tadevosyruben@gmail.com</Text>
-                <Text></Text>
-                <Text color="gray">Press h to go home</Text>
+                {currentPage.title.toLowerCase() === "contact" && (
+                  <>
+                    <Text></Text>
+                    <Text>GitHub: github.com/{settings.github}</Text>
+                    <Text>Email: {settings.email}</Text>
+                  </>
+                )}
               </>
             )}
           </Box>
@@ -203,23 +185,21 @@ export default function App() {
       <Box marginTop={1}>
         <Text>
           ✦{" "}
-          {items.map((item, index) => (
+          {pages.map((page: Page, index: number) => (
             <Text
-              key={item}
-              color={selected === index ? "cyan" : "white"}
+              key={page.id}
+              color={selected === index ? (settings.menu_color as any) : "white"}
               bold={selected === index}
             >
-              {item.charAt(0).toUpperCase() + item.slice(1)}
-              {index !== items.length - 1 ? "    " : ""}
+              {page.title}
+              {index !== pages.length - 1 ? "    " : ""}
             </Text>
           ))}
         </Text>
       </Box>
 
       <Box marginTop={1}>
-        <Text color="gray">
-          [← → to select · enter to open · h home · q quit]
-        </Text>
+        <Text color="gray">[← → to select · enter to open · h home · q quit]</Text>
       </Box>
     </Box>
   );

@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    container_name: terminal-portfolio
+    restart: unless-stopped
+    ports:
+      - "2223:2222"
+      - "6722:6722"
+    environment:
+      PUBLIC_CV_PORT: "2222"
+      ADMIN_CV_PORT: "6722"
+      ADMIN_USER: "admin"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD}"
+      HOST_KEY_PATH: "/app/host_keys/ssh_host_ed25519_key"
+    volumes:
+      - ./data:/app/data
+      - ./host_keys:/app/host_keys

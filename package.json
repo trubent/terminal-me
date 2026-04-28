@@ -6,15 +6,16 @@
   "type": "module",
   "scripts": {
     "dev": "tsx src/index.tsx",
-    "add-project": "tsx scripts/add-project.ts"
+    "admin": "tsx src/admin.ts",
+    "server": "tsx src/server.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "better-sqlite3": "^12.5.0",
-    "figlet": "^1.11.0",
     "ink": "^7.0.1",
+    "node-pty": "^1.0.0",
     "react": "^19.2.5",
     "ssh2": "^1.17.0"
   },
