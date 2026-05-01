@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from "react";
+import fs from "fs";
+import path from "path";
+import React, { useEffect, useMemo, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import {
   getPageBlocks,
@@ -8,76 +10,124 @@ import {
   Page
 } from "./db";
 
-function makeDonut(A: number, B: number) {
-  const width = 44;
-  const height = 22;
-  const output = Array(width * height).fill(" ");
-  const zBuffer = Array(width * height).fill(0);
-  const chars = ".,-~:;=!*#$@";
+const ANIMATION_WIDTH = 70;
+const INFO_WIDTH = 68;
+const ANIMATION_COLOR = "white";
 
-  for (let j = 0; j < 6.28; j += 0.07) {
-    for (let i = 0; i < 6.28; i += 0.02) {
-      const c = Math.sin(i);
-      const d = Math.cos(j);
-      const e = Math.sin(A);
-      const f = Math.sin(j);
-      const g = Math.cos(A);
-      const h = d + 2;
-      const D = 1 / (c * h * e + f * g + 5);
-      const l = Math.cos(i);
-      const m = Math.cos(B);
-      const n = Math.sin(B);
-      const t = c * h * g - f * e;
+const hiddenPageTitles = new Set(["reflections"]);
 
-      const x = Math.floor(width / 2 + 30 * D * (l * h * m - t * n));
-      const y = Math.floor(height / 2 + 15 * D * (l * h * n + t * m));
-      const o = x + width * y;
+const hiddenBlockTexts = [
+  "You can reach me through GitHub or email.",
+  "Projects can be added, edited, and deleted from the admin panel.",
+  "This page shows my projects from the database."
+];
 
-      const N = Math.floor(
-        8 * ((f * e - c * d * g) * m - c * d * e - f * g - l * d * n)
-      );
+const homeText =
+  "My personal terminal portfolio — projects, experiments, and things I build because I want them to exist.";
 
-      if (y >= 0 && y < height && x >= 0 && x < width && D > zBuffer[o]) {
-        zBuffer[o] = D;
-        output[o] = chars[N > 0 ? N : 0] || chars[0];
-      }
-    }
+function loadAsciiFrames() {
+  const framesDir = path.join(process.cwd(), "animations", "ascii");
+
+  if (!fs.existsSync(framesDir)) {
+    return [
+      [
+        "                                                                      ",
+        "                  ASCII FRAMES NOT FOUND                              ",
+        "                                                                      ",
+        "                  run: npm run frames                                 ",
+        "                                                                      "
+      ].join("\n")
+    ];
   }
 
-  let result = "";
+  const files = fs
+    .readdirSync(framesDir)
+    .filter((file) => file.endsWith(".txt"))
+    .sort();
 
-  for (let y = 0; y < height; y++) {
-    result += output.slice(y * width, (y + 1) * width).join("") + "\n";
+  if (files.length === 0) {
+    return [
+      [
+        "                                                                      ",
+        "                  NO ASCII FRAMES                                     ",
+        "                                                                      ",
+        "                  run: npm run frames                                 ",
+        "                                                                      "
+      ].join("\n")
+    ];
   }
 
-  return result;
+  return files.map((file) =>
+    fs.readFileSync(path.join(framesDir, file), "utf8")
+  );
+}
+
+function fitLine(line: string, width: number) {
+  const chars = [...line];
+
+  if (chars.length > width) {
+    return chars.slice(0, width).join("");
+  }
+
+  return line + " ".repeat(width - chars.length);
+}
+
+function AnimatedAscii({ frame }: { frame: string }) {
+  const lines = useMemo(() => frame.split("\n"), [frame]);
+
+  return (
+    <Box flexDirection="column" width={ANIMATION_WIDTH} flexShrink={0}>
+      {lines.map((line, index) => (
+        <Text key={index} color={ANIMATION_COLOR} wrap="truncate">
+          {fitLine(line, ANIMATION_WIDTH)}
+        </Text>
+      ))}
+    </Box>
+  );
+}
+
+function shouldHideBlock(content: string) {
+  return hiddenBlockTexts.some((text) =>
+    content.trim().toLowerCase().includes(text.toLowerCase())
+  );
 }
 
 export default function App() {
   const settings = getSettings();
-  const pages = getPages(false);
+
+  const pages = getPages(false).filter(
+    (page) => !hiddenPageTitles.has(page.title.toLowerCase())
+  );
+
   const projects = getProjects();
+  const frames = useMemo(() => loadAsciiFrames(), []);
 
   const [selected, setSelected] = useState(0);
   const [currentPageId, setCurrentPageId] = useState<number>(
     pages[0]?.id || 0
   );
-  const [angle, setAngle] = useState({ A: 0, B: 0 });
+  const [frameIndex, setFrameIndex] = useState(0);
 
-  const speed = Number(settings.animation_speed || 50);
-  const currentPage = pages.find((page) => page.id === currentPageId) || pages[0];
-  const blocks = currentPage ? getPageBlocks(currentPage.id) : [];
+  const speed = Number(settings.animation_speed || 100);
+
+  const currentPage =
+    pages.find((page) => page.id === currentPageId) || pages[0];
+
+  const blocks = currentPage
+    ? getPageBlocks(currentPage.id).filter(
+        (block) => !shouldHideBlock(block.content)
+      )
+    : [];
+
+  const isHome = currentPage?.title.toLowerCase() === "home";
 
   useEffect(() => {
     const interval = setInterval(() => {
-      setAngle((prev) => ({
-        A: prev.A + 0.07,
-        B: prev.B + 0.03
-      }));
-    }, Number.isFinite(speed) && speed > 0 ? speed : 50);
+      setFrameIndex((prev) => (prev + 1) % frames.length);
+    }, Number.isFinite(speed) && speed > 0 ? speed : 100);
 
     return () => clearInterval(interval);
-  }, [speed]);
+  }, [speed, frames.length]);
 
   useInput((input, key) => {
     if (input === "q") process.exit(0);
@@ -112,20 +162,15 @@ export default function App() {
 
   return (
     <Box flexDirection="column" padding={1}>
-      <Box>
-        <Box width={48}>
-          <Text color={settings.donut_color as any}>
-            {makeDonut(angle.A, angle.B)}
-          </Text>
-        </Box>
+      <Box flexDirection="row" width={ANIMATION_WIDTH + INFO_WIDTH + 4}>
+        <AnimatedAscii frame={frames[frameIndex]} />
 
-        <Box flexDirection="column" marginLeft={2} width={70}>
+        <Box flexDirection="column" marginLeft={4} width={INFO_WIDTH} flexShrink={0}>
           <Box flexDirection="column">
             <Text bold color={settings.main_color as any}>
               {settings.name.toUpperCase()}
             </Text>
-            <Text color="gray">{settings.title}</Text>
-            <Text color="gray">{settings.location}</Text>
+            <Text color="gray">future yaml developer</Text>
           </Box>
 
           <Box marginTop={2} flexDirection="column">
@@ -134,11 +179,19 @@ export default function App() {
                 <Text color="green">{currentPage.title}</Text>
                 <Text></Text>
 
-                {blocks.map((block) => (
-                  <Box key={block.id} marginBottom={1}>
-                    <Text>{block.content}</Text>
+                {isHome ? (
+                  <Box marginBottom={1} width={INFO_WIDTH}>
+                    <Text wrap="wrap">{homeText}</Text>
                   </Box>
-                ))}
+                ) : (
+                  <>
+                    {blocks.map((block) => (
+                      <Box key={block.id} marginBottom={1} width={INFO_WIDTH}>
+                        <Text wrap="wrap">{block.content}</Text>
+                      </Box>
+                    ))}
+                  </>
+                )}
 
                 {currentPage.title.toLowerCase() === "creations" && (
                   <>
@@ -150,16 +203,17 @@ export default function App() {
                         key={project.id}
                         flexDirection="column"
                         marginBottom={1}
+                        width={INFO_WIDTH}
                       >
                         <Text>- {project.name}</Text>
                         {project.link1 && (
-                          <Text color={settings.main_color as any}>
+                          <Text color={settings.main_color as any} wrap="truncate">
                             {"  "}
                             {project.link1}
                           </Text>
                         )}
                         {project.link2 && (
-                          <Text color={settings.main_color as any}>
+                          <Text color={settings.main_color as any} wrap="truncate">
                             {"  "}
                             {project.link2}
                           </Text>
@@ -199,7 +253,7 @@ export default function App() {
       </Box>
 
       <Box marginTop={1}>
-        <Text color="gray">[← → to select · enter to open · h home · q quit]</Text>
+        <Text color="gray">[← → select · enter open · h home · q quit]</Text>
       </Box>
     </Box>
   );

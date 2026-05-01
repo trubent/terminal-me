@@ -4,6 +4,7 @@ WORKDIR /app
 
 RUN apt-get update && apt-get install -y \
     openssh-client \
+    openssh-server \
     python3 \
     make \
     g++ \
@@ -16,6 +17,8 @@ RUN npm install
 COPY . .
 
 RUN chmod +x docker-entrypoint.sh
+
+RUN npm run frames
 
 EXPOSE 2222
 EXPOSE 6722
