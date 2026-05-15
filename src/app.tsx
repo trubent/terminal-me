@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { memo, useEffect, useMemo, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import {
   getPageBlocks,
@@ -72,19 +72,24 @@ function fitLine(line: string, width: number) {
   return line + " ".repeat(width - chars.length);
 }
 
-function AnimatedAscii({ frame }: { frame: string }) {
-  const lines = useMemo(() => frame.split("\n"), [frame]);
+function preprocessFrame(frame: string) {
+  return frame
+    .split("\n")
+    .map((line) => fitLine(line, ANIMATION_WIDTH))
+    .join("\n");
+}
 
+const AnimatedAscii = memo(function AnimatedAscii({
+  frame
+}: {
+  frame: string;
+}) {
   return (
-    <Box flexDirection="column" width={ANIMATION_WIDTH} flexShrink={0}>
-      {lines.map((line, index) => (
-        <Text key={index} color={ANIMATION_COLOR} wrap="truncate">
-          {fitLine(line, ANIMATION_WIDTH)}
-        </Text>
-      ))}
+    <Box width={ANIMATION_WIDTH} flexShrink={0}>
+      <Text color={ANIMATION_COLOR}>{frame}</Text>
     </Box>
   );
-}
+});
 
 function shouldHideBlock(content: string) {
   return hiddenBlockTexts.some((text) =>
@@ -100,15 +105,24 @@ export default function App() {
   );
 
   const projects = getProjects();
-  const frames = useMemo(() => loadAsciiFrames(), []);
+
+  const frames = useMemo(
+    () => loadAsciiFrames().map(preprocessFrame),
+    []
+  );
 
   const [selected, setSelected] = useState(0);
+
   const [currentPageId, setCurrentPageId] = useState<number>(
     pages[0]?.id || 0
   );
+
   const [frameIndex, setFrameIndex] = useState(0);
 
-  const speed = Number(settings.animation_speed || 100);
+  const speed = Math.max(
+    120,
+    Number(settings.animation_speed || 140)
+  );
 
   const currentPage =
     pages.find((page) => page.id === currentPageId) || pages[0];
@@ -123,8 +137,14 @@ export default function App() {
 
   useEffect(() => {
     const interval = setInterval(() => {
-      setFrameIndex((prev) => (prev + 1) % frames.length);
-    }, Number.isFinite(speed) && speed > 0 ? speed : 100);
+      setFrameIndex((prev) => {
+        if (prev >= frames.length - 1) {
+          return 0;
+        }
+
+        return prev + 1;
+      });
+    }, speed);
 
     return () => clearInterval(interval);
   }, [speed, frames.length]);
@@ -155,7 +175,9 @@ export default function App() {
   if (pages.length === 0) {
     return (
       <Box padding={1}>
-        <Text color="red">No visible pages. Open admin and add/enable a page.</Text>
+        <Text color="red">
+          No visible pages. Open admin and add/enable a page.
+        </Text>
       </Box>
     );
   }
@@ -165,29 +187,48 @@ export default function App() {
       <Box flexDirection="row" width={ANIMATION_WIDTH + INFO_WIDTH + 4}>
         <AnimatedAscii frame={frames[frameIndex]} />
 
-        <Box flexDirection="column" marginLeft={4} width={INFO_WIDTH} flexShrink={0}>
+        <Box
+          flexDirection="column"
+          marginLeft={4}
+          width={INFO_WIDTH}
+          flexShrink={0}
+        >
           <Box flexDirection="column">
             <Text bold color={settings.main_color as any}>
               {settings.name.toUpperCase()}
             </Text>
-            <Text color="gray">future yaml developer</Text>
+
+            <Text color="gray">
+              future yaml developer
+            </Text>
           </Box>
 
           <Box marginTop={2} flexDirection="column">
             {currentPage && (
               <>
-                <Text color="green">{currentPage.title}</Text>
+                <Text color="green">
+                  {currentPage.title}
+                </Text>
+
                 <Text></Text>
 
                 {isHome ? (
                   <Box marginBottom={1} width={INFO_WIDTH}>
-                    <Text wrap="wrap">{homeText}</Text>
+                    <Text wrap="wrap">
+                      {homeText}
+                    </Text>
                   </Box>
                 ) : (
                   <>
                     {blocks.map((block) => (
-                      <Box key={block.id} marginBottom={1} width={INFO_WIDTH}>
-                        <Text wrap="wrap">{block.content}</Text>
+                      <Box
+                        key={block.id}
+                        marginBottom={1}
+                        width={INFO_WIDTH}
+                      >
+                        <Text wrap="wrap">
+                          {block.content}
+                        </Text>
                       </Box>
                     ))}
                   </>
@@ -196,7 +237,10 @@ export default function App() {
                 {currentPage.title.toLowerCase() === "creations" && (
                   <>
                     <Text></Text>
-                    {projects.length === 0 && <Text>No projects yet.</Text>}
+
+                    {projects.length === 0 && (
+                      <Text>No projects yet.</Text>
+                    )}
 
                     {projects.map((project) => (
                       <Box
@@ -205,15 +249,25 @@ export default function App() {
                         marginBottom={1}
                         width={INFO_WIDTH}
                       >
-                        <Text>- {project.name}</Text>
+                        <Text>
+                          - {project.name}
+                        </Text>
+
                         {project.link1 && (
-                          <Text color={settings.main_color as any} wrap="truncate">
+                          <Text
+                            color={settings.main_color as any}
+                            wrap="truncate"
+                          >
                             {"  "}
                             {project.link1}
                           </Text>
                         )}
+
                         {project.link2 && (
-                          <Text color={settings.main_color as any} wrap="truncate">
+                          <Text
+                            color={settings.main_color as any}
+                            wrap="truncate"
+                          >
                             {"  "}
                             {project.link2}
                           </Text>
@@ -226,8 +280,14 @@ export default function App() {
                 {currentPage.title.toLowerCase() === "contact" && (
                   <>
                     <Text></Text>
-                    <Text>GitHub: github.com/{settings.github}</Text>
-                    <Text>Email: {settings.email}</Text>
+
+                    <Text>
+                      GitHub: github.com/{settings.github}
+                    </Text>
+
+                    <Text>
+                      Email: {settings.email}
+                    </Text>
                   </>
                 )}
               </>
@@ -242,7 +302,11 @@ export default function App() {
           {pages.map((page: Page, index: number) => (
             <Text
               key={page.id}
-              color={selected === index ? (settings.menu_color as any) : "white"}
+              color={
+                selected === index
+                  ? (settings.menu_color as any)
+                  : "white"
+              }
               bold={selected === index}
             >
               {page.title}
@@ -253,7 +317,9 @@ export default function App() {
       </Box>
 
       <Box marginTop={1}>
-        <Text color="gray">[← → select · enter open · h home · q quit]</Text>
+        <Text color="gray">
+          [← → select · enter open · h home · q quit]
+        </Text>
       </Box>
     </Box>
   );
